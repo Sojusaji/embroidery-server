@@ -153,7 +153,7 @@ export const getOverview = async ({ topCustomersLimit = 10 } = {}) => {
 
     return {
       totalUsers: totalUser ?? 0,
-      userGrowth: calcGrowthPct(thisMonthUsers, lastMonthUsers),
+      usersGrowth: calcGrowthPct(thisMonthUsers, lastMonthUsers),
       totalOrders: thisMonthOrdersDoc.totalOrders,
       ordersGrowth: calcGrowthPct(thisMonthOrdersDoc.totalOrders, lastMonthOrdersDoc.totalOrders),
       totalRevenue: thisMonthOrdersDoc.totalRevenue,
