@@ -1,5 +1,6 @@
 // routes/adminRoutes.js
 import { Router } from 'express';
+import { getOverviewController } from "../controllers/admin/overview.js";
 import {
   getAdmins,
   addAdmin,
@@ -43,7 +44,9 @@ router.delete('/customer/:id/delete', restrictTo('admin', 'superAdmin'), validat
 
 router.get('/orders', restrictTo('admin', 'superAdmin'), validate(getOrdersQuerySchema), getOrders)
 router.get('/orders-count', restrictTo('admin', 'superAdmin'), getOrdersCount);
-router.patch('/orders/:id',restrictTo('admin','superAdmin'),validate(updateOrderStatusSchema),updateOrderStatus);
+router.patch('/orders/:id', restrictTo('admin', 'superAdmin'), validate(updateOrderStatusSchema), updateOrderStatus);
 router.delete('/:id', restrictTo('superAdmin'), deleteAdmin);
+
+router.get("/overview", restrictTo('admin', 'superAdmin'), getOverviewController)
 
 export default router;
