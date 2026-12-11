@@ -84,7 +84,7 @@ const orderSchema = new Schema({
   },
   orderStatus: {
     type: String,
-    enum: ['pending', 'processing', 'shipped', 'delivered', 'cancelled'],
+    enum: ['pending', 'processing','failed','pending_payment','confirmed','shipped', 'delivered', 'cancelled'],
     default: 'pending',
   },
   paymentStatus: {
@@ -110,6 +110,6 @@ const orderSchema = new Schema({
   }
 
 }, { timestamps: true });
-orderSchema.index({ orderStatus: 1, paymentStatus: 1, userId: 1, totalAmount: -1, createdAt: -1, _id: -1 });
+orderSchema.index({ orderStatus: 1,idempotencyKey:1, paymentStatus: 1, userId: 1, totalAmount: -1, createdAt: -1, _id: -1 });
 const Order = model('Order', orderSchema);
 export default Order;
