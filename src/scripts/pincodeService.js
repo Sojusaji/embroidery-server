@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import  AppError  from "../utils/appError.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,13 +28,19 @@ export function lookupPincode(pincode) {
  * Resolve a clean district name for order analytics,
  * falling back to city if the PIN code is unmapped.
  */
-export function resolveOrderDistrict(shippingAddress = {}) {
-  const match = lookupPincode(shippingAddress.postalCode);
-
-  if (match?.district) {
-    return match.district;
+export function resolveOrderDistrict({pincode}) {
+console.log('resolveOrderDistric function recieved this postalCode:',pincode);
+  if (!pincode) {
+    return null;
   }
+  try {
+    const match = lookupPincode(pincode);
 
-  const fallbackCity = String(shippingAddress.city ?? "").trim();
-  return fallbackCity || "Unknown";
+    return {
+      district: match?.district?.trim() || null,
+      state: match?.state?.trim() || null,
+    };
+  } catch (error) {
+    throw new AppError(`Pincode lookup Error: ${error.message}`, error.status || 500);
+  }
 }

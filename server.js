@@ -6,13 +6,14 @@ import cookieParser from 'cookie-parser';
 
 import connectDB from './src/config/db.js'
 
-import  userAuthRoutes from "./src/routes/authRoutes.js";
-import { razorpayWebhookController } from "./src/controllers/payments/razorpayWebhookController.js";
+import userAuthRoutes from "./src/routes/authRoutes.js";
+import { razorpayWebhook} from "./src/controllers/payments/razorpayWebhookController.js";
 // import adminAuthRoutes from './src/routes/adminAuthRoutes.js';
 import adminRoutes from './src/routes/adminRoutes.js'
+import pincodeRoutes from './src/routes/pincodeRoutes.js'
 import productRoutes from './src/routes/productRoutes.js';
 import orderRoutes from './src/routes/orderRoutes.js';
-import cartRoutes  from "./src/routes/cartRoutes.js";
+import cartRoutes from "./src/routes/cartRoutes.js";
 import globalErrorHandler from './src/middlewares/errorMiddleware.js';
 import { createSuperAdmin } from './src/scripts/seedAdmin.js';
 import { initCleanupCron } from './src/tasks/cleanupCron.js';
@@ -28,10 +29,10 @@ app.use(cors({
 app.post(
   '/api/v1/payments/webhook',
   express.raw({ type: 'application/json' }),
-  razorpayWebhookController
+  razorpayWebhook
 );
 
-app.use(express.json({ limit: '10kb' })); 
+app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
 
@@ -46,10 +47,11 @@ app.use('/api/v1/auth/users', userAuthRoutes);
 // ==========================================
 // RESOURCE ROUTES (Version 1)
 // ==========================================
-app.use('/api/v1/admins', adminRoutes);    
-app.use('/api/v1/products', productRoutes); 
+app.use('/api/v1/admins', adminRoutes);
+app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/orders', orderRoutes);
-app.use('/api/v1/cart',cartRoutes);
+app.use('/api/v1/cart', cartRoutes);
+app.use('/api/v1/pincode', pincodeRoutes);
 
 
 
@@ -71,7 +73,7 @@ initCleanupCron();
 const startServer = async () => {
   try {
     await connectDB();
-   await createSuperAdmin();
+    await createSuperAdmin();
     app.listen(PORT, () => {
       console.log(`✅ Server running on port ${PORT}`);
     });
