@@ -231,7 +231,7 @@ export const categorySchema = joi.object({
 
 
 const objectIdValidator = (value, helpers) => {
-  console.log("order ID:",value);
+  console.log("order ID:", value);
   if (!mongoose.Types.ObjectId.isValid(value)) {
     return helpers.message('Invalid product ID format');
   }
@@ -702,8 +702,20 @@ export const updateOrderStatusSchema = joi.object({
       .lowercase()
       .required()
       .messages({
-        'any.required':'Status required',
+        'any.required': 'Status required',
         'any.only': 'Invalid status value provided'
       }),
+  })
+})
+
+export const postalCodeSchema = joi.object({
+  body: joi.object({
+    pincode: joi.string()
+      .trim()
+      .pattern(/^\d{6}$/)
+      .required()
+      .messages({
+        'any.required': 'pincode required'
+      })
   })
 })
