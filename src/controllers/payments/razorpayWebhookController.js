@@ -4,7 +4,7 @@ import { sendPaymentSuccessfullEmail } from "../../scripts/emailService.js"
 import productModel from '../../models/Product.js';
 import cartModel from '../../models/Cart.js';
 
-export const razorpayWebhookController = async (req, res, next) => {
+export const razorpayWebhook = async (req, res, next) => {
     console.log('razorpayWebhookController called ...............')
     try {
         const targetEmail = req.user.gmail;
