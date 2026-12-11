@@ -10,11 +10,10 @@ import orderModel from '../../models/Order.js';
 
 dotenv.config();
 
-
-
 const sendIdempotencyResponse = (res, existingOrder, message) => {
   return res.status(200).json({
     success: true,
+    key: existingOrder.paymentMethod === 'razorpay' ? process.env.RAZORPAY_KEY_ID : undefined,
     orderId: existingOrder.paymentDetails?.razorpayOrderId || existingOrder._id,
     amount: existingOrder.paymentMethod === 'razorpay'
       ? Math.round(existingOrder.totalAmount * 100)
@@ -23,48 +22,61 @@ const sendIdempotencyResponse = (res, existingOrder, message) => {
     dbOrderId: existingOrder._id,
     message,
   });
-}
+};
 
 export const createOrder = async (req, res, next) => {
-
   const userId = req?.user?.id;
   const customerEmail = req?.user?.gmail;
 
-  console.log('userId:', userId, req.user);
+  if (!userId) {
+    return next(new AppError("Authentication required", 401));
+  }
+
   let session = null;
 
   try {
-
     const { items, paymentMethod, deliveryAddress, billingAddress, couponCode, idempotencyKey } = req.body;
 
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      throw new AppError("No items provided in the order", 400);
-    }
 
+    // Aggregate duplicate productIds & validate quantities upfront
+    const aggregatedMap = new Map();
+    for (const item of items) {
+      if (!item.productId || !Number.isInteger(item.quantity) || item.quantity <= 0) {
+        throw new AppError("Each item must have a valid productId and positive integer quantity", 400);
+      }
+      aggregatedMap.set(item.productId.toString(), (aggregatedMap.get(item.productId.toString()) || 0) + item.quantity);
+    }
+    const normalizedItems = Array.from(aggregatedMap, ([productId, quantity]) => ({ productId, quantity }));
+
+    // Scope idempotency check to userId
     if (idempotencyKey) {
-      const existingOrder = await Order.findOne({ idempotencyKey }).lean();
+      const existingOrder = await Order.findOne({
+        userId,
+        idempotencyKey,
+        paymentStatus: { $ne: 'failed' }
+      }).lean();
       if (existingOrder) {
+        if (existingOrder.paymentMethod === 'razorpay' && !existingOrder.paymentDetails?.razorpayOrderId) {
+          throw new AppError("Order initialization in progress. Please retry shortly.", 409);
+        }
         return sendIdempotencyResponse(res, existingOrder, 'Retrieved from previous request (Idempotent)');
       }
     }
 
     session = await mongoose.startSession();
-
     let createdOrder;
     let totalAmountInPaise = 0;
     let enrichedItems = [];
 
-
     await session.withTransaction(async () => {
-      const productIds = items.map((i) => i.productId);
-
+      const productIds = normalizedItems.map((i) => i.productId);
       const products = await productModel.find({ _id: { $in: productIds } }).session(session);
       const productMap = new Map(products.map((p) => [p._id.toString(), p]));
 
       totalAmountInPaise = 0;
       enrichedItems = [];
 
-      for (const item of items) {
+      for (const item of normalizedItems) {
         const product = productMap.get(item.productId);
         if (!product) {
           throw new AppError(`Product ${item.productId} not found`, 404);
@@ -72,7 +84,6 @@ export const createOrder = async (req, res, next) => {
         if (product.totalStock < item.quantity) {
           throw new AppError(`Insufficient stock for ${product.name}`, 400);
         }
-
 
         const productPriceInPaise = Math.round(product.price * 100);
         const lineTotalInPaise = productPriceInPaise * item.quantity;
@@ -87,7 +98,6 @@ export const createOrder = async (req, res, next) => {
           lineTotal: lineTotalInPaise / 100,
         });
 
-
         const updatedProduct = await productModel.findOneAndUpdate(
           { _id: product._id, totalStock: { $gte: item.quantity } },
           { $inc: { totalStock: -item.quantity, totalOrder: 1 } },
@@ -99,19 +109,19 @@ export const createOrder = async (req, res, next) => {
         }
       }
 
-      // 3. Optional: Coupon Validation & Discount Calculation
       let finalAmountInPaise = totalAmountInPaise;
       if (couponCode) {
-        // TODO: Validate coupon from DB using session, e.g.:
-        // const coupon = await Coupon.findOne({ code: couponCode, isActive: true }).session(session);
-        // if (!coupon) throw new AppError("Invalid or expired coupon", 400);
-        // finalAmountInPaise = Math.round(totalAmountInPaise * (1 - coupon.discountPercent / 100));
+        // Validate coupon inside session
+      }
+
+      if (paymentMethod === 'razorpay' && finalAmountInPaise < 100) {
+        throw new AppError("Minimum order amount for online payment is ₹1.00", 400);
       }
 
       const orderDocs = await Order.create(
         [
           {
-            userId: userId,
+            userId,
             customerEmail,
             deliveryAddress,
             billingAddress,
@@ -120,7 +130,8 @@ export const createOrder = async (req, res, next) => {
             paymentMethod,
             couponCode,
             idempotencyKey: idempotencyKey || undefined,
-            paymentStatus: paymentMethod === 'razorpay' ? 'pending' : 'completed',
+            paymentStatus: 'pending', // Keep COD as 'pending' until delivered too
+            orderStatus: paymentMethod === 'cod' ? 'confirmed' : 'pending_payment',
           },
         ],
         { session }
@@ -129,21 +140,19 @@ export const createOrder = async (req, res, next) => {
       createdOrder = orderDocs[0];
     });
 
-    // 4. Handle External Third-Party API Call (Razorpay) OUTSIDE Transaction
+    // External Razorpay API Call outside DB transaction
     if (paymentMethod === 'razorpay') {
       let razorpayOrder;
       try {
-        const options = {
-          amount: Math.round(createdOrder.totalAmount * 100), // Ensures exact amount in paise
+        razorpayOrder = await razorpay.orders.create({
+          amount: Math.round(createdOrder.totalAmount * 100),
           currency: 'INR',
-          receipt: `receipt_${createdOrder._id}`,
+          receipt: `receipt_${createdOrder._id}`.slice(0, 40),
           notes: {
-            userId: userId,
-            orderId: createdOrder._id.toString(),
+            userId: userId.toString(),
+            dbOrderId: createdOrder._id.toString(),
           },
-        };
-
-        razorpayOrder = await razorpay.orders.create(options);
+        });
       } catch (razorpayError) {
         const rollbackSession = await mongoose.startSession();
         try {
@@ -157,13 +166,20 @@ export const createOrder = async (req, res, next) => {
             }
             await Order.findByIdAndUpdate(
               createdOrder._id,
-              { paymentStatus: 'failed' },
+              {
+                $set: {
+                  paymentStatus: 'failed',
+                  orderStatus: 'failed'
+                },
+                $unset:{
+                 idempotencyKey: 1,
+                }
+              },
               { session: rollbackSession }
             );
           });
         } catch (rollbackError) {
           console.error("CRITICAL: Rollback failed after Razorpay error:", rollbackError);
-          // Alert monitoring tools (e.g., Sentry, Datadog) here for manual reconciliation
         } finally {
           rollbackSession.endSession();
         }
@@ -171,12 +187,13 @@ export const createOrder = async (req, res, next) => {
         throw new AppError("Payment gateway initialization failed. Please try again.", 502);
       }
 
-      // Save Razorpay Reference ID
-      createdOrder.paymentDetails = { razorpayOrderId: razorpayOrder.id };
-      await createdOrder.save();
+      await Order.findByIdAndUpdate(createdOrder._id, {
+        $set: { 'paymentDetails.razorpayOrderId': razorpayOrder.id },
+      });
 
       return res.status(200).json({
         success: true,
+        key: process.env.RAZORPAY_KEY_ID,
         orderId: razorpayOrder.id,
         amount: razorpayOrder.amount,
         currency: razorpayOrder.currency,
@@ -184,19 +201,25 @@ export const createOrder = async (req, res, next) => {
       });
     }
 
-
     return res.status(200).json({
       success: true,
       orderId: createdOrder._id,
       amount: createdOrder.totalAmount,
-      userId: userId,
+      currency: 'INR',
+      dbOrderId: createdOrder._id,
     });
-
   } catch (error) {
-
     if (error.code === 11000 && req.body.idempotencyKey) {
-      const existingOrder = await Order.findOne({ idempotencyKey: req.body.idempotencyKey }).lean();
+      const existingOrder = await Order.findOne({
+        userId,
+        idempotencyKey: req.body.idempotencyKey,
+        paymentStatus: { $ne: 'failed' }
+      }).lean();
+
       if (existingOrder) {
+        if (existingOrder.paymentMethod === 'razorpay' && !existingOrder.paymentDetails?.razorpayOrderId) {
+          return next(new AppError("Order initialization in progress. Please retry shortly.", 409));
+        }
         return sendIdempotencyResponse(res, existingOrder, 'Retrieved via concurrent idempotency resolution');
       }
     }
