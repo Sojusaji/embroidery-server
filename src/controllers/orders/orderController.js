@@ -35,7 +35,7 @@ export const createOrder = async (req, res, next) => {
   let session = null;
 
   try {
-    const { items, paymentMethod, deliveryAddress, billingAddress, couponCode, idempotencyKey } = req.body;
+    const { items, paymentMethod, shippingAddress, billingAddress, couponCode, idempotencyKey } = req.body;
 
 
     // Aggregate duplicate productIds & validate quantities upfront
@@ -123,7 +123,7 @@ export const createOrder = async (req, res, next) => {
           {
             userId,
             customerEmail,
-            deliveryAddress,
+            shippingAddress,
             billingAddress,
             items: enrichedItems,
             totalAmount: finalAmountInPaise / 100,

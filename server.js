@@ -7,13 +7,14 @@ import cookieParser from 'cookie-parser';
 import connectDB from './src/config/db.js'
 
 import userAuthRoutes from "./src/routes/authRoutes.js";
-import { razorpayWebhook} from "./src/controllers/payments/razorpayWebhookController.js";
+import { handleRazorpayWebhook } from "./src/controllers/payments/razorpayController.js";
 // import adminAuthRoutes from './src/routes/adminAuthRoutes.js';
 import adminRoutes from './src/routes/adminRoutes.js'
 import pincodeRoutes from './src/routes/pincodeRoutes.js'
 import productRoutes from './src/routes/productRoutes.js';
 import orderRoutes from './src/routes/orderRoutes.js';
 import cartRoutes from "./src/routes/cartRoutes.js";
+import paymentVerificationRoutes from "./src/routes/paymentVerificationRoutes.js";
 import globalErrorHandler from './src/middlewares/errorMiddleware.js';
 import { createSuperAdmin } from './src/scripts/seedAdmin.js';
 import { initCleanupCron } from './src/tasks/cleanupCron.js';
@@ -28,11 +29,13 @@ app.use(cors({
 
 app.post(
   '/api/v1/payments/webhook',
-  express.raw({ type: 'application/json' }),
-  razorpayWebhook
+  express.raw({ type: 'application/json', limit: "1mb" }),
+  handleRazorpayWebhook
 );
 
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({
+  limit: '1mb',
+}));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
 
@@ -52,6 +55,7 @@ app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/cart', cartRoutes);
 app.use('/api/v1/pincode', pincodeRoutes);
+app.use('/api/v1/payments', paymentVerificationRoutes);
 
 
 

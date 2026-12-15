@@ -64,7 +64,7 @@ const orderSchema = new Schema({
     enum: ['razorpay', 'cod'],
     required: true
   },
-  deliveryAddress: {
+  shippingAddress: {
     fullName: { type: String, required: true },
     phone: { type: String, required: true },
     addressLine: { type: String, required: true },
@@ -84,12 +84,12 @@ const orderSchema = new Schema({
   },
   orderStatus: {
     type: String,
-    enum: ['pending', 'processing','failed','pending_payment','confirmed','shipped', 'delivered', 'cancelled'],
+    enum: ['pending', 'processing', 'failed', 'pending_payment', 'confirmed', 'shipped', 'delivered', 'cancelled'],
     default: 'pending',
   },
   paymentStatus: {
     type: String,
-    enum: ['pending', 'completed', 'failed', 'cancelled'],
+    enum: ['pending', 'completed', 'failed', 'cancelled','refunded'],
     default: 'pending'
   },
   idempotencyKey: {
@@ -98,18 +98,27 @@ const orderSchema = new Schema({
     sparse: true,
     index: true,
   },
+  paidAt: {
+    type: Date
+  },
   paymentDetails: {
-    razorpayOrderId: { type: String },
-    razorpayPaymentId: { type: String },
+    razorpayOrderId: { type: String, index: true, sparse: true },
+    razorpayPaymentId: { type: String, index: true, sparse: true },
+    razorpaySignature: { type: String },
+    amountInPaise: { type: Number },
+    lastFailedPaymentId: { type: String }, // Add this
+    failureReason: { type: String },
   },
 
   shippingDetails: {
     trackingNumber: { type: String },
     courierPartner: { type: String },
     shippedAt: { type: Date }
-  }
+  },
+
+  confirmationEmailSentAt: { type: Date }
 
 }, { timestamps: true });
-orderSchema.index({ orderStatus: 1,idempotencyKey:1, paymentStatus: 1, userId: 1, totalAmount: -1, createdAt: -1, _id: -1 });
+orderSchema.index({ orderStatus: 1, idempotencyKey: 1, paymentStatus: 1, userId: 1, totalAmount: -1, createdAt: -1, _id: -1 });
 const Order = model('Order', orderSchema);
 export default Order;
