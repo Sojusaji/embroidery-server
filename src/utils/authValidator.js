@@ -444,7 +444,7 @@ export const orderSchema = joi.object({
           'any.required': 'Payment method is required.',
         }),
 
-      deliveryAddress: joi
+      shippingAddress: joi
         .object({
           fullName: joi.string().trim().empty('').required().messages({
             'any.required': 'Full name is required for delivery.',
@@ -717,5 +717,58 @@ export const postalCodeSchema = joi.object({
       .messages({
         'any.required': 'pincode required'
       })
+  })
+})
+
+
+
+
+const RAZORPAY_ORDER_ID_REGEX = /^order_[A-Za-z0-9]{14,}$/;
+const RAZORPAY_PAYMENT_ID_REGEX = /^pay_[A-Za-z0-9]{14,}$/;
+const HMAC_SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
+
+export const verifyRazorpayPaymentSchema = joi.object({
+  body: joi.object({
+    razorpay_order_id: joi.string()
+      .trim()
+      .pattern(RAZORPAY_ORDER_ID_REGEX)
+      .required()
+      .messages({
+        'string.base': 'razorpay_order_id must be a string',
+        'string.empty': 'razorpay_order_id is required',
+        'string.pattern.base': 'Invalid Razorpay order ID format',
+        'any.required': 'razorpay_order_id is required',
+      }),
+
+    razorpay_payment_id: joi.string()
+      .trim()
+      .pattern(RAZORPAY_PAYMENT_ID_REGEX)
+      .required()
+      .messages({
+        'string.base': 'razorpay_payment_id must be a string',
+        'string.empty': 'razorpay_payment_id is required',
+        'string.pattern.base': 'Invalid Razorpay payment ID format',
+        'any.required': 'razorpay_payment_id is required',
+      }),
+
+    razorpay_signature: joi.string()
+      .trim()
+      .pattern(HMAC_SHA256_HEX_REGEX)
+      .required()
+      .messages({
+        'string.base': 'razorpay_signature must be a string',
+        'string.empty': 'razorpay_signature is required',
+        'string.pattern.base': 'Invalid Razorpay signature format',
+        'any.required': 'razorpay_signature is required',
+      }),
+
+    dbOrderId: joi.string()
+      .trim()
+      .custom(objectIdValidator)
+      .optional()
+      .messages({
+        'string.base': 'dbOrderId must be a string',
+        'string.pattern.base': 'Invalid dbOrderId format',
+      }),
   })
 })
